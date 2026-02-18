@@ -1,190 +1,133 @@
-// import { useState } from 'react'
-// import reactLogo from './assets/react.svg'
-// import viteLogo from '/vite.svg'
-// import './App.css'
-
-// function App() {
-//   const [count, setCount] = useState(0)
-
-//   return (
-//     <>
-//       <div>
-//         <a href="https://vite.dev" target="_blank">
-//           <img src={viteLogo} className="logo" alt="Vite logo" />
-//         </a>
-//         <a href="https://react.dev" target="_blank">
-//           <img src={reactLogo} className="logo react" alt="React logo" />
-//         </a>
-//       </div>
-//       <h1>Vite + React</h1>
-//       <div className="card">
-//         <button onClick={() => setCount((count) => count + 1)}>
-//           count is {count}
-//         </button>
-//         <p>
-//           Edit <code>src/App.jsx</code> and save to test HMR
-//         </p>
-//       </div>
-//       <p className="read-the-docs">
-//         Click on the Vite and React logos to learn more
-//       </p>
-//     </>
-//   )
-// }
-
-// export default App
-
-/////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
-// import React from "react";
-// import { useEffect, useState } from "react";
-
-// export default function App() {
-//   const [videos, setVideos] = useState(null);
-//   const [loading, setLoading] = useState(true);
-//   useEffect(() => {
-//     async function fetchVideos() {
-//       try {
-//         const response = await fetch(
-//           `https://www.googleapis.com/youtube/v3/videos?part=snippet&chart=mostPopular&regionCode=US&maxResults=12&key=${import.meta.env.VITE_RAPID_KEY}`
-//         );
-
-//         const data = await response.json();
-//         const formattedVideos = data.items.map((video) => ({
-//           id: video.id,
-//           title: video.snippet.title,
-//           channel: video.snippet.channelTitle,
-//           thumbnail: video.snippet.thumbnails.high.url,
-//         }));
-
-//         setVideos(formattedVideos);
-//       } catch (error) {
-//         console.error("API Error:", error);
-//       } finally {
-//         setLoading(false);
-//       }
-//     }
-
-//     fetchVideos();
-//   }, []);
-
-//   if (loading) return <p>Loading...</p>;
-
-//   return (
-//     <div>
-//       <h1>YouTube Videos</h1>
-//       <div style={{ display: 'flex', flexWrap: 'wrap', gap: '16px' }}>
-//         {videos && videos.map((video) => (
-//           <div key={video.id} style={{ width: '300px' }}>
-//             <img src={video.thumbnail} alt={video.title} style={{ width: '100%' }} />
-//             <h3>{video.title}</h3>
-//             <p>{video.channel}</p>
-//           </div>
-//         ))}
-//       </div>
-//     </div>
-//   )
-// }
-
-
-
-
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useState, useRef, useCallback } from "react";
 import { BrowserRouter as Router, Routes, Route } from "react-router-dom";
 import WatchPage from "./components/WatchPage";
 import VideoCard from "./components/VideoCard";
-import SearchFeed from "./components/searchFeed";
+import SearchFeed from "./components/SearchFeed";
 import Navbar from "./components/Navbar";
-function Home() {
-  const [videos, setVideos] = useState(null);
-  const [loading, setLoading] = useState(true);
+import Sidebar from "./components/Sidebar";
+import Shimmer from "./components/Shimmer";
+import History from "./components/History";
 
+const CATEGORY_MAP = {
+  "🔥 Trending": "",
+  "🎵 Music": "music",
+  "🎮 Gaming": "gaming",
+  "⚽ Sports": "sports",
+  "📰 News": "news",
+  "🎬 Movies": "movies",
+  "📚 Education": "education",
+  "🍳 Cooking": "cooking",
+  "💻 Technology": "technology",
+  "🎨 Art": "art",
+};
+
+function Home() {
+  const [videos, setVideos] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const [selectedCategory, setSelectedCategory] = useState("🔥 Trending");
+  const [nextPageToken, setNextPageToken] = useState(null);
+  const observerRef = useRef(null);
+
+  const formatItems = (items) =>
+    items.map((item) => ({
+      id: item.id?.videoId || item.id,
+      title: item.snippet.title,
+      channel: item.snippet.channelTitle,
+      thumbnail: item.snippet.thumbnails.high.url,
+      publishedAt: item.snippet.publishedAt,
+      viewCount: item.statistics?.viewCount,
+    }));
+
+  const buildUrl = (keyword, pageToken) => {
+    const key = import.meta.env.VITE_RAPID_KEY;
+    const tokenParam = pageToken ? `&pageToken=${pageToken}` : "";
+    if (keyword) {
+      return `https://www.googleapis.com/youtube/v3/search?part=snippet&q=${keyword}&maxResults=12&type=video&key=${key}${tokenParam}`;
+    }
+    return `https://www.googleapis.com/youtube/v3/videos?part=snippet,statistics&chart=mostPopular&regionCode=US&maxResults=12&key=${key}${tokenParam}`;
+  };
+
+  // Initial fetch when category changes
   useEffect(() => {
     async function fetchVideos() {
+      setLoading(true);
+      setVideos([]);
+      setNextPageToken(null);
       try {
-        const response = await fetch(
-          `https://www.googleapis.com/youtube/v3/videos?part=snippet&chart=mostPopular&regionCode=US&maxResults=12&key=${import.meta.env.VITE_RAPID_KEY}`
-        );
-
+        const keyword = CATEGORY_MAP[selectedCategory];
+        const response = await fetch(buildUrl(keyword, null));
         if (!response.ok) throw new Error("Network response was not ok");
-
         const data = await response.json();
-        const formattedVideos = data.items.map((video) => ({
-          id: video.id,
-          title: video.snippet.title,
-          channel: video.snippet.channelTitle,
-          thumbnail: video.snippet.thumbnails.high.url,
-        }));
-
-        setVideos(formattedVideos);
+        setVideos(formatItems(data.items || []));
+        setNextPageToken(data.nextPageToken || null);
       } catch (error) {
         console.error("API Error:", error);
       } finally {
         setLoading(false);
       }
     }
-
     fetchVideos();
-  }, []);
+  }, [selectedCategory]);
 
-  if (loading) {
-    return (
-      <div>
-        <h1>YouTube Videos</h1>
-        <div style={{ display: "flex", flexWrap: "wrap", gap: "16px" }}>
-          {Array(12)
-            .fill(0)
-            .map((_, i) => (
-              <div
-                key={i}
-                style={{
-                  width: "300px",
-                  borderRadius: "8px",
-                  overflow: "hidden",
-                  background: "#fff",
-                }}
-              >
-                <div
-                  className="skeleton"
-                  style={{
-                    width: "100%",
-                    height: "168px",
-                    background: "#e0e0e0",
-                  }}
-                />
-                <div style={{ padding: "12px" }}>
-                  <div
-                    className="skeleton"
-                    style={{
-                      height: "20px",
-                      width: "85%",
-                      marginBottom: "8px",
-                      borderRadius: "4px",
-                    }}
-                  />
-                  <div
-                    className="skeleton"
-                    style={{
-                      height: "16px",
-                      width: "55%",
-                      borderRadius: "4px",
-                    }}
-                  />
-                </div>
-              </div>
-            ))}
-        </div>
-      </div>
-    );
-  }
+  // Load more videos
+  const loadMore = useCallback(async () => {
+    if (loadingMore || !nextPageToken) return;
+    setLoadingMore(true);
+    try {
+      const keyword = CATEGORY_MAP[selectedCategory];
+      const response = await fetch(buildUrl(keyword, nextPageToken));
+      if (!response.ok) throw new Error("Network response was not ok");
+      const data = await response.json();
+      setVideos((prev) => [...prev, ...formatItems(data.items || [])]);
+      setNextPageToken(data.nextPageToken || null);
+    } catch (error) {
+      console.error("Load more error:", error);
+    } finally {
+      setLoadingMore(false);
+    }
+  }, [loadingMore, nextPageToken, selectedCategory]);
+
+  // IntersectionObserver to trigger loadMore when sentinel is visible
+  const sentinelRef = useCallback(
+    (node) => {
+      if (observerRef.current) observerRef.current.disconnect();
+      observerRef.current = new IntersectionObserver(
+        (entries) => {
+          if (entries[0].isIntersecting && nextPageToken) {
+            loadMore();
+          }
+        },
+        { threshold: 0.1 }
+      );
+      if (node) observerRef.current.observe(node);
+    },
+    [loadMore, nextPageToken]
+  );
 
   return (
-    <div>
-      <h1>YouTube Videos</h1>
-      <div style={{ display: "flex", flexWrap: "wrap", gap: "16px" }}>
-        {videos?.map((video) => (
-          <VideoCard key={video.id} video={video} />
-        ))}
+    <div className="app-layout">
+      <Sidebar
+        categories={Object.keys(CATEGORY_MAP)}
+        selectedCategory={selectedCategory}
+        onSelectCategory={setSelectedCategory}
+      />
+      <div className="video-grid-container">
+        {loading ? (
+          <Shimmer count={12} />
+        ) : (
+          <>
+            <div className="video-grid">
+              {videos.map((video, i) => (
+                <VideoCard key={`${video.id}-${i}`} video={video} />
+              ))}
+            </div>
+            {loadingMore && <Shimmer count={4} />}
+            {nextPageToken && (
+              <div ref={sentinelRef} style={{ height: "40px" }} />
+            )}
+          </>
+        )}
       </div>
     </div>
   );
@@ -193,10 +136,12 @@ function Home() {
 export default function App() {
   return (
     <Router>
+      <Navbar />
       <Routes>
         <Route path="/" element={<Home />} />
         <Route path="/watch/:id" element={<WatchPage />} />
         <Route path="/search/:searchTerm" element={<SearchFeed />} />
+        <Route path="/history" element={<History />} />
       </Routes>
     </Router>
   );
